@@ -1,0 +1,262 @@
+{
+  "schemaVersion": 1,
+  "lang": "zh",
+  "header": {
+    "sub": "demo-cli · 新增时长解析",
+    "tag": "内置演示"
+  },
+  "drawerTitle": "本次提交改动的文件",
+  "slides": [
+    {
+      "type": "cover",
+      "title": "封面",
+      "heading": "把手写的 \"1h30m\" 换算成秒：<code>parse_duration()</code>",
+      "intro": "demo-cli 接受手写的时长，内部计时却按秒算。src/parse.py 里一个小函数负责把前一种写法换成后一种。",
+      "points": [
+        {
+          "t": "先拆段，再换算",
+          "d": "输入里数字串和单位字母交替出现，每一对单独处理。"
+        },
+        {
+          "t": "换算率只存一处",
+          "d": "每个单位值多少秒都写在一个字典里，新增单位就是加一条。"
+        },
+        {
+          "t": "读不懂就报错",
+          "d": "函数读不了的输入直接抛错，不给猜测的结果。"
+        }
+      ]
+    },
+    {
+      "type": "tree",
+      "title": "定位：改动的文件",
+      "heading": "新函数住在哪里",
+      "lead": "这次改动新增一个模块，并把它接进命令行入口。",
+      "rows": [
+        {
+          "text": "demo-cli/"
+        },
+        {
+          "text": "├─ src/"
+        },
+        {
+          "text": "│  ├─ parse.py",
+          "role": "新模块，parse_duration 就写在这里",
+          "target": true
+        },
+        {
+          "text": "│  └─ cli.py",
+          "role": "把 --timeout 选项的值交给它处理"
+        },
+        {
+          "text": "├─ tests/test_parse.py",
+          "role": "核对已知换算和坏输入",
+          "faint": true
+        },
+        {
+          "text": "└─ README.md",
+          "role": "写明接受哪些单位字母",
+          "faint": true
+        }
+      ],
+      "beats": [
+        {
+          "t": "多数文件只动了几行",
+          "b": "README.md 和 cli.py 各改了几行，这次提交的实质内容都在新模块和它的测试里。"
+        },
+        {
+          "t": "要跟的函数",
+          "b": "parse_duration 接收 \"1h30m\" 这样的字符串，返回一个整数秒数。"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "kind": "skeleton",
+      "title": "骨架：主流程",
+      "heading": "只剩主干的主流程",
+      "lead": "去掉校验，五行的主干就把换算全做完了。",
+      "fileLabel": "parse_duration · 骨架版（抽象自真实函数）",
+      "language": "python",
+      "lines": [
+        {
+          "id": "sk1",
+          "text": "def parse_duration(text):  # text：手写的时长，如 \"1h30m\""
+        },
+        {
+          "id": "sk2",
+          "text": "    total = 0  # 累计秒数，从 0 开始"
+        },
+        {
+          "id": "sk3",
+          "text": "    for num, unit in scan(text):  # scan：同文件里的辅助函数，逐段给出（数字，单位）"
+        },
+        {
+          "id": "sk4",
+          "text": "        total += num * UNITS[unit]  # UNITS：同文件里的字典，把单位字母映射到秒数"
+        },
+        {
+          "id": "sk5",
+          "text": "    return total"
+        }
+      ],
+      "beats": [
+        {
+          "t": "它是干什么的",
+          "b": "命令行选项进来时是文本，计时器要的是数字，这个函数是两种形状之间唯一的桥。",
+          "hl": []
+        },
+        {
+          "t": "一段进，秒数出",
+          "b": "每一段贡献的秒数，是它的数字乘上对应单位的秒数，直接加到累计值上。",
+          "ex": "\"45s\" 贡献 45 × 1 = 45 秒。",
+          "hl": [
+            "sk3",
+            "sk4"
+          ]
+        },
+        {
+          "t": "只加不减",
+          "b": "total 只会一段一段往上加，最后返回的就是加完最后一段的那个累计值。",
+          "hl": [
+            "sk2",
+            "sk5"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "trace",
+      "title": "走查：一个输入走一遍",
+      "heading": "拿一个输入走一遍",
+      "lead": "喂入 \"1h30m\"，看累计值在每一段之后变成多少。",
+      "stateName": "total",
+      "files": [
+        {
+          "name": "输入字符串 \"1h30m\"",
+          "src": "用户为 --timeout 选项输入的值",
+          "records": [
+            {
+              "id": "seg1",
+              "label": "第 1 段",
+              "text": "\"1h\" → 数字 1，单位 h"
+            },
+            {
+              "id": "seg2",
+              "label": "第 2 段",
+              "text": "\"30m\" → 数字 30，单位 m"
+            }
+          ]
+        }
+      ],
+      "beats": [
+        {
+          "t": "起点",
+          "b": "还没有读任何一段，累计值是零，也还没有返回值。",
+          "on": [],
+          "state": "0"
+        },
+        {
+          "t": "第一段：1h",
+          "b": "h 值 3600 秒，1 × 3600 进入 total。",
+          "on": [
+            "seg1"
+          ],
+          "state": "3600"
+        },
+        {
+          "t": "第二段：30m",
+          "b": "m 值 60 秒，30 × 60 再加 1800，总和到 5400，随后返回。",
+          "on": [
+            "seg2"
+          ],
+          "state": "5400",
+          "ret": "5400"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "kind": "real",
+      "title": "真实代码：parse_duration",
+      "heading": "真实函数",
+      "lead": "签名和累计值之间，隔着四行校验。",
+      "fileLabel": "src/parse.py · 节选",
+      "language": "python",
+      "sourceFile": "examples/parse-duration/parse.py",
+      "segments": [
+        {
+          "from": 3,
+          "to": 6
+        },
+        {
+          "elide": "第 7–10 行校验输入：空文本、以及不是数字加单位这种形状的，一律抛 ValueError"
+        },
+        {
+          "from": 11,
+          "to": 14
+        }
+      ],
+      "beats": [
+        {
+          "t": "换算率只存一处",
+          "b": "UNITS 定死了每个可用单位的秒数；要支持「周」，先在这里加一条，而不是改算术。",
+          "hl": [
+            "L3"
+          ]
+        },
+        {
+          "t": "先校验，后计数",
+          "b": "校验排在最前面，畸形的字符串到不了循环，total 也就不会装进半成品结果。",
+          "hl": [
+            "E1"
+          ]
+        },
+        {
+          "t": "从零开始，以返回收尾",
+          "b": "第 11 行先把累计值置零，循环结束后第 14 行把加好的 total 交回去。",
+          "hl": [
+            "L11",
+            "L14"
+          ]
+        },
+        {
+          "t": "scan 从哪来",
+          "b": "scan 是同文件里靠后定义的辅助函数，它找出每串数字和紧跟的字母，成对给出整数和字符串。",
+          "hl": [
+            "L12",
+            "L13"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "wrap",
+      "title": "收尾：自测",
+      "heading": "小结",
+      "essence": "parse_duration 把时长字符串一段一段扫描，每段的数字乘上单位对应的秒数，加进同一个累计值；计数开始之前，畸形输入会被先挡下来。",
+      "quiz": {
+        "q": "用户输入 \"2x\"，而 x 不是 UNITS 里的键。会发生什么？",
+        "choices": [
+          {
+            "text": "x 按秒处理，结果是 2",
+            "ok": false
+          },
+          {
+            "text": "这一段被跳过，结果是 0",
+            "ok": false
+          },
+          {
+            "text": "计数开始前就抛 ValueError",
+            "ok": true
+          },
+          {
+            "text": "函数返回 None",
+            "ok": false
+          }
+        ],
+        "why": "校验先核对整个字符串的形状，x 从不出现在接受的单位样式里，所以调用会抛 ValueError。"
+      }
+    }
+  ]
+}
