@@ -1,0 +1,262 @@
+{
+  "drawerTitle": "Files changed in this commit",
+  "header": {
+    "sub": "demo-cli · Add duration parsing",
+    "tag": "Built-in demo"
+  },
+  "lang": "en",
+  "schemaVersion": 1,
+  "slides": [
+    {
+      "heading": "Reading \"1h30m\" as seconds: <code>parse_duration()</code>",
+      "intro": "demo-cli accepts durations typed by hand, while its timers count seconds. One small function in src/parse.py converts the first form into the second.",
+      "points": [
+        {
+          "d": "Digit runs and unit letters alternate in the input, and each pair is handled on its own.",
+          "t": "Split, then convert"
+        },
+        {
+          "d": "Seconds per unit live in a single dict, so a new unit is a new dict entry.",
+          "t": "One table of rates"
+        },
+        {
+          "d": "Anything the function cannot read raises an error instead of producing a guess.",
+          "t": "Bad input stops early"
+        }
+      ],
+      "title": "Cover",
+      "type": "cover"
+    },
+    {
+      "beats": [
+        {
+          "b": "README.md and cli.py change by a few lines each; the substance of the commit sits in the one new module and its tests.",
+          "t": "Most files barely move"
+        },
+        {
+          "b": "parse_duration takes a string such as \"1h30m\" and hands back an integer count of seconds.",
+          "t": "The function to follow"
+        }
+      ],
+      "heading": "Where the new function lives",
+      "lead": "The change adds one module and wires it into the command-line entry point.",
+      "rows": [
+        {
+          "text": "demo-cli/"
+        },
+        {
+          "text": "├─ src/"
+        },
+        {
+          "role": "new module, home of parse_duration",
+          "target": true,
+          "text": "│  ├─ parse.py"
+        },
+        {
+          "role": "passes the --timeout option through it",
+          "text": "│  └─ cli.py"
+        },
+        {
+          "faint": true,
+          "role": "checks known conversions and bad inputs",
+          "text": "├─ tests/test_parse.py"
+        },
+        {
+          "faint": true,
+          "role": "documents the accepted unit letters",
+          "text": "└─ README.md"
+        }
+      ],
+      "title": "Locate: files changed",
+      "type": "tree"
+    },
+    {
+      "beats": [
+        {
+          "b": "Command-line options arrive as text, timers need a number, and this function is the single bridge between those two shapes.",
+          "hl": [],
+          "t": "What it is for"
+        },
+        {
+          "b": "Each segment contributes its number multiplied by the rate for its unit letter, added straight onto the running sum.",
+          "ex": "\"45s\" contributes 45 × 1 = 45 seconds.",
+          "hl": [
+            "sk3",
+            "sk4"
+          ],
+          "t": "Pairs in, seconds out"
+        },
+        {
+          "b": "total only grows segment by segment, and the value returned is that same accumulator after the final segment.",
+          "hl": [
+            "sk2",
+            "sk5"
+          ],
+          "t": "Nothing is subtracted or replaced"
+        }
+      ],
+      "fileLabel": "parse_duration · skeleton (abstracted from the real function)",
+      "heading": "The main flow, stripped down",
+      "kind": "skeleton",
+      "language": "python",
+      "lead": "Validation removed, five lines carry the whole conversion.",
+      "lines": [
+        {
+          "id": "sk1",
+          "text": "def parse_duration(text):  # text: a hand-typed duration such as \"1h30m\""
+        },
+        {
+          "id": "sk2",
+          "text": "    total = 0  # running sum of seconds, starts at 0"
+        },
+        {
+          "id": "sk3",
+          "text": "    for num, unit in scan(text):  # scan: helper in the same file, yields one (number, unit) pair per segment"
+        },
+        {
+          "id": "sk4",
+          "text": "        total += num * UNITS[unit]  # UNITS: dict in the same file mapping each unit letter to its length in seconds"
+        },
+        {
+          "id": "sk5",
+          "text": "    return total"
+        }
+      ],
+      "title": "Skeleton: the main flow",
+      "type": "code"
+    },
+    {
+      "beats": [
+        {
+          "b": "Before any segment is read, the accumulator holds zero and nothing has been returned yet.",
+          "on": [],
+          "state": "0",
+          "t": "Starting point"
+        },
+        {
+          "b": "h is worth 3600 seconds, so 1 × 3600 lands in total.",
+          "on": [
+            "seg1"
+          ],
+          "state": "3600",
+          "t": "Segment one: 1h"
+        },
+        {
+          "b": "m is worth 60 seconds; 30 × 60 adds 1800, bringing the sum to 5400, which is then returned.",
+          "on": [
+            "seg2"
+          ],
+          "ret": "5400",
+          "state": "5400",
+          "t": "Segment two: 30m"
+        }
+      ],
+      "files": [
+        {
+          "name": "Input string \"1h30m\"",
+          "records": [
+            {
+              "id": "seg1",
+              "label": "Segment 1",
+              "text": "\"1h\" → number 1, unit h"
+            },
+            {
+              "id": "seg2",
+              "label": "Segment 2",
+              "text": "\"30m\" → number 30, unit m"
+            }
+          ],
+          "src": "Typed by the user as the --timeout value"
+        }
+      ],
+      "heading": "One input, walked through",
+      "lead": "Feeding \"1h30m\" in shows the accumulator at each segment.",
+      "stateName": "total",
+      "title": "Trace: one input walked through",
+      "type": "trace"
+    },
+    {
+      "beats": [
+        {
+          "b": "UNITS fixes the length of every accepted unit in seconds; supporting a week would start with a new entry here, not with new arithmetic.",
+          "hl": [
+            "L3"
+          ],
+          "t": "Rates live in one dict"
+        },
+        {
+          "b": "Validation runs first, so a malformed string never reaches the loop and total can never hold a half-converted result.",
+          "hl": [
+            "E1"
+          ],
+          "t": "Failures happen before any counting"
+        },
+        {
+          "t": "Zero in, total out",
+          "b": "Line 11 creates the accumulator at zero before the loop starts, and line 14 returns whatever the loop has added.",
+          "hl": [
+            "L11",
+            "L14"
+          ]
+        },
+        {
+          "b": "scan is a helper defined further down in src/parse.py; it finds each digit run and the letter after it, yielding them as a pair of int and string.",
+          "hl": [
+            "L12",
+            "L13"
+          ],
+          "t": "Where scan comes from"
+        }
+      ],
+      "fileLabel": "src/parse.py · excerpt",
+      "heading": "The real function",
+      "kind": "real",
+      "language": "python",
+      "lead": "Four validation lines sit between the signature and the accumulator.",
+      "segments": [
+        {
+          "from": 3,
+          "to": 6
+        },
+        {
+          "elide": "Lines 7–10 validate the input: empty text and shapes other than digit-plus-unit segments raise ValueError"
+        },
+        {
+          "from": 11,
+          "to": 14
+        }
+      ],
+      "sourceFile": "examples/parse-duration/parse.py",
+      "title": "Real code: parse_duration",
+      "type": "code"
+    },
+    {
+      "essence": "parse_duration scans a duration string segment by segment, multiplies each number by the seconds for its unit, adds the results into one accumulator, and rejects anything malformed before counting starts.",
+      "heading": "Wrap-up",
+      "quiz": {
+        "choices": [
+          {
+            "ok": false,
+            "text": "x is treated as seconds and the result is 2"
+          },
+          {
+            "ok": false,
+            "text": "The segment is skipped and the result is 0"
+          },
+          {
+            "ok": true,
+            "text": "ValueError is raised before any counting"
+          },
+          {
+            "ok": false,
+            "text": "The function returns None"
+          }
+        ],
+        "q": "A user types \"2x\", where x is not a key in UNITS. What happens?",
+        "why": "Validation checks the shape of the whole string before the loop runs, and x never appears as a unit in the accepted pattern, so the call raises ValueError."
+      },
+      "title": "Wrap-up: quiz",
+      "type": "wrap"
+    }
+  ]
+}
