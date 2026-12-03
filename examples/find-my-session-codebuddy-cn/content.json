@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 1,
+  "lang": "zh",
+  "header": {
+    "sub": "find-my-session · 提交 3486d41「新增 CodeBuddy CN 适配器」",
+    "tag": "codebuddy-cn"
+  },
+  "drawerTitle": "本次提交动了哪些地方",
+  "slides": [
+    {
+      "type": "cover",
+      "title": "封面",
+      "heading": "从别人家的日志里，读出「谁被归档了」：<code>_archived_ids()</code>",
+      "intro": "find-my-session 要标出 CodeBuddy CN 里哪些会话已被归档，可这个状态不在会话索引里，而是藏在 CodeBuddy 自己的 Local Storage 日志中——一串只追加的原始字节。这个函数负责把它读出来。",
+      "points": [
+        {
+          "t": "状态靠重放",
+          "d": "归档名单没有现成字段可查，只能把日志里的历次记录按时间过一遍，最后一份说了算。"
+        },
+        {
+          "t": "名单是整表快照",
+          "d": "每条记录存的都是完整名单，新记录整表替换旧的；取消归档就是新名单里不再有它。"
+        },
+        {
+          "t": "读外部数据不崩",
+          "d": "记录写坏、文件读不到，都跳过或当没有，不让读归档状态拖垮会话列表。"
+        }
+      ]
+    },
+    {
+      "type": "tree",
+      "title": "定位：这次提交动了哪些地方",
+      "heading": "先看位置：这次提交动了哪些地方",
+      "lead": "这次提交给 find-my-session 新增了一个 CodeBuddy CN 的会话适配器。",
+      "rows": [
+        {
+          "text": "find-my-session/"
+        },
+        {
+          "text": "├─ core/fms_lib/"
+        },
+        {
+          "text": "│  ├─ harnesses/codebuddy_cn.py",
+          "role": "新适配器本体，553 行 ← 本次讲解",
+          "target": true
+        },
+        {
+          "text": "│  ├─ harnesses/（其余 21 个适配器）",
+          "role": "本次没动",
+          "faint": true
+        },
+        {
+          "text": "│  └─ registry.py",
+          "role": "登记新适配器，并把它从「计划中」移除"
+        },
+        {
+          "text": "├─ tests/"
+        },
+        {
+          "text": "│  ├─ codebuddy_cn_fixture.py",
+          "role": "造一个假的 CodeBuddy 数据目录",
+          "faint": true
+        },
+        {
+          "text": "│  ├─ test_codebuddy_cn.py",
+          "role": "适配器的测试",
+          "faint": true
+        },
+        {
+          "text": "│  └─ cli_support.py 等 3 个测试文件",
+          "role": "把新 fixture 接进测试套件，小改",
+          "faint": true
+        },
+        {
+          "text": "├─ skills/find-my-session/references/codebuddy-cn.md",
+          "role": "新适配器的参考文档",
+          "faint": true
+        },
+        {
+          "text": "└─ README / CHANGELOG / 兼容性文档",
+          "role": "文档同步",
+          "faint": true
+        }
+      ],
+      "beats": [
+        {
+          "t": "先分清哪摊是哪摊",
+          "b": "十三个文件分四类：新适配器本体、注册表接线、测试、文档。只有 codebuddy_cn.py 里是新逻辑，其余都是配合它落地的。"
+        },
+        {
+          "t": "只细看一个函数",
+          "b": "_archived_ids（第 166–199 行）负责读出「哪些会话已被归档」。它要啃的是 CodeBuddy 私有的一串日志字节，没有现成接口，是这个文件里机制最绕的一段。"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "kind": "skeleton",
+      "title": "骨架：只剩主干",
+      "heading": "先看主干",
+      "lead": "原函数 34 行，主干只有十行，其余在应付读不到、解不开的情况。",
+      "fileLabel": "archived_ids · 骨架版（抽象自 _archived_ids）",
+      "language": "python",
+      "lines": [
+        {
+          "id": "a1",
+          "text": "KEY = \"genie-archived-session-ids\"  # 要在日志字节里找的键名"
+        },
+        {
+          "id": "a2",
+          "text": "def archived_ids(leveldb_dir):  # leveldb_dir：Local Storage/leveldb 目录"
+        },
+        {
+          "id": "a3",
+          "text": "    latest = []  # 当前认定的归档名单，初始为空"
+        },
+        {
+          "id": "a4",
+          "text": "    for log in logs_oldest_first(leveldb_dir):  # *.log 按修改时间从旧到新"
+        },
+        {
+          "id": "a5",
+          "text": "        data = log.read_bytes()  # 整文件读成字节串"
+        },
+        {
+          "id": "a6",
+          "text": "        for rec in find_records(data, KEY):  # 找出键名的每一次出现"
+        },
+        {
+          "id": "a7",
+          "text": "            value = parse_value(rec)  # 按长度切出值，解析成 JSON"
+        },
+        {
+          "id": "a8",
+          "text": "            if isinstance(value, list):  # 值是列表才继续"
+        },
+        {
+          "id": "a9",
+          "text": "                latest = clean(value)  # 清洗后整体替换当前名单"
+        },
+        {
+          "id": "a10",
+          "text": "    return frozenset(latest)  # 返回不可变集合"
+        }
+      ],
+      "beats": [
+        {
+          "hl": [],
+          "t": "它在业务上是什么",
+          "b": "会话的标题、时间、正文都存在 CodeBuddy 的索引库和消息文件里，唯独「归没归档」单独放在 Local Storage。这个函数是 find-my-session 拿到这份名单的唯一入口。"
+        },
+        {
+          "hl": [
+            "a4",
+            "a5",
+            "a6",
+            "a7"
+          ],
+          "t": "按时间把历史记录全过一遍",
+          "b": "这份日志是只追加的：归档状态每变一次，就在末尾多一条记录，并不修改旧的。所以没有「当前名单」可直接读，只能从旧到新把记录全过一遍，让顺序替你决定谁更新。",
+          "ex": "像翻一本流水账查某人现在的欠款：账本上没有现成的总数，只能按日期把他每一笔都过一遍。"
+        },
+        {
+          "hl": [
+            "a8",
+            "a9"
+          ],
+          "t": "是名单才收，收下就整表替换",
+          "b": "每条记录里的值是当时的完整名单，不是增量。处理方式因此是整表替换：新名单整个盖掉旧名单。某个会话被取消归档，不需要删除动作，它只是不再出现在新名单里。",
+          "ex": "像换值班表：新表贴上来，旧表整张作废，没人拿笔去逐个划名字。"
+        },
+        {
+          "hl": [
+            "a3",
+            "a10"
+          ],
+          "t": "空名单起步，只读集合收尾",
+          "b": "一条记录都没找到，就返回空名单，意思是「没人被归档」。返回的是不可变集合，调用方只拿它查成员资格，不会反过来改它。"
+        }
+      ]
+    },
+    {
+      "type": "trace",
+      "title": "基础场景：走一遍具体数据",
+      "heading": "拿一份具体数据走一遍",
+      "lead": "两份日志文件、三条记录：A 把 a1 和 b2 归档，B 只剩 a1，C 写坏了。",
+      "stateName": "latest",
+      "files": [
+        {
+          "name": "000003.log · 较旧",
+          "records": [
+            {
+              "id": "recA",
+              "label": "记录 A",
+              "text": "genie-archived-session-ids → [\"a1\", \"b2\"]"
+            }
+          ],
+          "src": "示意数据：格式照真实日志——键名后跟一个长度字节，再跟 JSON 数组"
+        },
+        {
+          "name": "000005.log · 较新",
+          "records": [
+            {
+              "id": "recB",
+              "label": "记录 B",
+              "text": "genie-archived-session-ids → [\"a1\"]"
+            },
+            {
+              "id": "recC",
+              "label": "记录 C",
+              "text": "genie-archived-session-ids → [\"a1\", \"c3（写到一半，截断）",
+              "bad": true
+            }
+          ],
+          "src": "示意数据：归档状态后来又变过两次，都追加在这份日志里"
+        }
+      ],
+      "beats": [
+        {
+          "t": "起步",
+          "b": "latest 是空名单，从最旧的文件开始扫。",
+          "on": [],
+          "state": "[ ]",
+          "ret": "—"
+        },
+        {
+          "t": "记录 A 生效",
+          "b": "解析出的是列表，整体替换：a1、b2 此刻都算已归档。",
+          "on": [
+            "recA"
+          ],
+          "state": "[ \"a1\", \"b2\" ]",
+          "ret": "—"
+        },
+        {
+          "t": "记录 B：名单变短",
+          "b": "B 的名单生效，latest 变成只含 a1。",
+          "on": [
+            "recB"
+          ],
+          "state": "[ \"a1\" ]",
+          "ret": "—"
+        },
+        {
+          "t": "记录 C：坏记录",
+          "b": "这条记录写到一半被截断，解析失败，latest 不变。",
+          "on": [
+            "recC"
+          ],
+          "state": "[ \"a1\" ]",
+          "ret": "—"
+        },
+        {
+          "t": "扫完",
+          "b": "返回集合 {a1}。summarize 拿每个会话的 id 来查：在里面的标已归档，不在的就是未归档。",
+          "on": [],
+          "state": "[ \"a1\" ]",
+          "ret": "{ \"a1\" }"
+        }
+      ]
+    },
+    {
+      "type": "code",
+      "kind": "real",
+      "title": "核心实现：真实代码",
+      "heading": "回到真实代码",
+      "lead": "真实函数里真正决定行为的只有四处，其余行数在做定位目录、读文件这类标准动作。",
+      "fileLabel": "core/fms_lib/harnesses/codebuddy_cn.py · 节选（行号为真实行号）",
+      "language": "python",
+      "sourceFile": "core/fms_lib/harnesses/codebuddy_cn.py",
+      "sourceRev": "3486d41",
+      "segments": [
+        {
+          "from": 41,
+          "to": 41
+        },
+        {
+          "elide": "第 42–165 行是适配器的其余部分：会话索引读取、消息文件解析等，与归档名单无关"
+        },
+        {
+          "from": 166,
+          "to": 171
+        },
+        {
+          "elide": "定位 leveldb 目录，枚举 *.log 并按修改时间从旧到新排序；整个目录读不到 → 返回空集（第 172–179 行）"
+        },
+        {
+          "from": 180,
+          "to": 181
+        },
+        {
+          "elide": "读单个日志文件成字节；读失败 → 跳过这个文件（第 182–185 行）"
+        },
+        {
+          "from": 186,
+          "to": 199
+        }
+      ],
+      "beats": [
+        {
+          "t": "按对方的排布切记录",
+          "b": "键名后紧跟的一个字节是长度，存的是实际长度加 1，所以要减 1；再隔一个 \\x01 分隔字节，才是 JSON 正文。注释只说归档状态存在 Electron Local Storage 里，这套排布只能照着拆。",
+          "hl": [
+            "L41",
+            "L186",
+            "L187",
+            "L188"
+          ]
+        },
+        {
+          "t": "坏一条，跳一条",
+          "b": "CodeBuddy 运行时会持续往日志末尾追加，读到写了一半的记录是常态。解码或解析一失败就 continue，latest 停在上一条记录的结果上，一条坏数据废不掉整个读取。",
+          "hl": [
+            "L189",
+            "L190",
+            "L191",
+            "L192"
+          ]
+        },
+        {
+          "t": "名单过关并清洗后才替换",
+          "b": "值是列表才替换，替换前逐项清洗：只留字符串、去空白、转小写。名单要拿去和会话 id 做成员判断，另一侧的 id 在 session_id_for 等处也转成小写，两边写法必须一致。",
+          "hl": [
+            "L193",
+            "L194",
+            "L195",
+            "L196",
+            "L197",
+            "L198"
+          ]
+        },
+        {
+          "t": "读不到，就当没有",
+          "b": "收起的两处决定了缺数据的退法：整个目录读不到，返回空集，会话全部按未归档处理；单个文件读失败，只跳过它。CodeBuddy 没运行过、还没生成这个目录时，适配器照样能列会话。",
+          "hl": [
+            "E2",
+            "E3"
+          ]
+        }
+      ]
+    },
+    {
+      "type": "wrap",
+      "title": "收尾：自测一题",
+      "heading": "小结",
+      "essence": "整段代码其实只有一句话：<strong>归档状态没有现成字段，只能按时间重放只追加的日志，让最后一份完好的完整名单说了算；哪一步读坏了，就退回上一份名单，整个存储读不到就当没人归档。</strong>调用方 summarize（第 411 行）拿到返回的集合，逐个会话查一遍：在集合里的，标成已归档。本课代码来自 find-my-session 仓库（https://github.com/SomeNoneAI/find-my-session）提交 3486d41，该项目以 MIT 许可证发布。",
+      "quiz": {
+        "q": "最新的一份日志里，最后一条归档记录写坏了一半（JSON 不完整），它前一条记录的名单是 [\"a1\"]。函数返回什么？",
+        "choices": [
+          {
+            "text": "报错，整个读取失败",
+            "ok": false
+          },
+          {
+            "text": "返回空集，等于没人被归档",
+            "ok": false
+          },
+          {
+            "text": "返回 {\"a1\"}",
+            "ok": true
+          },
+          {
+            "text": "把坏记录里能读出的部分拼出来用",
+            "ok": false
+          }
+        ],
+        "why": "坏记录解析失败会被跳过，latest 停在前一条完好记录的名单上，冻成集合就是 {a1}。返回空集是另一条路径：整个 leveldb 目录读不到的时候。"
+      }
+    }
+  ]
+}
